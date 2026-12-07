@@ -25,7 +25,7 @@ button,label{touch-action:manipulation}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
 body{background:var(--case);color:var(--ink);font:16px/1.4 Jua,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .app{position:fixed;inset:0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"tools work";padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.tools{grid-area:tools;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;overflow:auto;scrollbar-width:none}
+.tools{grid-area:tools;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;overflow:hidden;--bh:calc((100vh - 60px)/17)}
 .tools hr{border:0;border-top:2px solid var(--case2);margin:3px 6px;align-self:stretch}
 .btn{appearance:none;border:0;background:transparent;color:var(--ink);font-size:0;display:grid;place-items:center;width:46px;height:clamp(34px,calc((100vh - 60px)/19),46px);border-radius:12px;cursor:pointer;flex:none;padding:0}
 .btn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -94,14 +94,22 @@ body{background:var(--case);color:var(--ink);font:16px/1.4 Jua,"Apple SD Gothic 
  :root{--sw:min(44px,calc((100vw - 90px)/12.6))}
  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools" "work"}
  .tools{flex-direction:row;padding:4px 6px}
- .btn{height:46px;width:clamp(32px,calc((100vw - 50px)/19),46px)}
+ .tools{--bw:calc((100vw - 40px)/17)}
+ .tools .btn{flex:1 1 0;min-width:0;max-width:52px;width:auto;height:46px}
+ .tools .btn svg{width:clamp(16px,calc(var(--bw) - 12px),24px);height:clamp(16px,calc(var(--bw) - 12px),24px)}
+ .tools .cur{width:clamp(18px,calc(var(--bw) - 10px),32px);height:clamp(18px,calc(var(--bw) - 10px),32px)}
  .tools hr{border-top:0;border-left:2px solid var(--case2);margin:6px 2px}
  .pal{left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 60px)}
 }
-@media (max-width:620px) and (orientation:portrait){.btn svg{width:22px;height:22px}}
-@media (orientation:landscape) and (min-height:640px){
- .tools .btn{font-size:10.5px;line-height:1;grid-template-rows:auto auto;align-content:center;gap:3px;height:clamp(32px,calc((100vh - 96px)/17),50px)}
- .tools .btn svg{width:23px;height:23px}}
+/* every toolbar button shares the rail, so all of them always fit in one line without scrolling */
+@media (orientation:landscape){
+ .tools .btn{flex:1 1 0;min-height:0;max-height:52px;height:auto}
+ .tools .btn svg{width:clamp(14px,calc(var(--bh) - 12px),24px);height:clamp(14px,calc(var(--bh) - 12px),24px)}
+ .tools .cur{width:clamp(16px,calc(var(--bh) - 10px),32px);height:clamp(16px,calc(var(--bh) - 10px),32px);border-width:2px}
+ .tools hr{margin:2px 6px;flex:none}}
+@media (orientation:landscape) and (min-height:760px){
+ .tools .btn{font-size:10.5px;line-height:1;grid-template-rows:auto auto;align-content:center;gap:3px}
+ .tools .btn svg{width:22px;height:22px}}
 @media (prefers-reduced-motion:reduce){.hint{transition:none}}
 </style>
 </head>
