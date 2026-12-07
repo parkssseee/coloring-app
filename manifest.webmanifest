@@ -1,0 +1,16 @@
+{
+  "name": "색칠놀이",
+  "short_name": "색칠놀이",
+  "description": "색칠 도안을 불러와 검정 선은 그대로 두고 72색으로 칠하는 앱",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#3b1f4a",
+  "theme_color": "#3b1f4a",
+  "lang": "ko",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
