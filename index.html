@@ -164,7 +164,7 @@ body{background:var(--case);color:var(--ink);font:16px/1.4 Jua,"Apple SD Gothic 
 <script>
 {
 const $=s=>document.querySelector(s);
-const APP_VERSION='2026-12-07 · 3';
+const APP_VERSION='2026-12-08 · 4';
 const work=$('#work'),stage=$('#stage'),paint=$('#paint'),live=$('#live'),line=$('#line');
 const pc=paint.getContext('2d'),lc=live.getContext('2d'),xc=line.getContext('2d',{willReadFrequently:true});
 const backup=document.createElement('canvas'),bc=backup.getContext('2d');
@@ -256,29 +256,59 @@ var view={L:null,P:null},imgBox={x:0,y:0,w:0,h:0};
 function screenAspects(){ // work-area width/height in landscape and in portrait
   const A=Math.max(innerWidth,innerHeight),B=Math.min(innerWidth,innerHeight),bar=56,r=work.getBoundingClientRect(),cur=r.width/r.height;
   const L=(A-bar)/B,P=B/(A-bar);return r.width&&r.height?(cur>=1?{L:cur,P}:{L,P:cur}):{L,P}}
-function setup(im){
+function setup(im,opt={}){
+  const g=opt.geom;
   const m=Math.max(im.naturalWidth,im.naturalHeight)||1,s=Math.min(1800,Math.max(1200,m))/m;
-  const iw=Math.round(im.naturalWidth*s),ih=Math.round(im.naturalHeight*s),as=screenAspects();
+  const iw=g?g.imgBox.w:Math.round(im.naturalWidth*s),ih=g?g.imgBox.h:Math.round(im.naturalHeight*s),as=screenAspects();
   const vr=a=>iw/ih<a?{w:Math.round(ih*a),h:ih}:{w:iw,h:Math.round(iw/a)};
   const vL=vr(as.L),vP=vr(as.P);
-  W=Math.max(vL.w,vP.w,iw);H=Math.max(vL.h,vP.h,ih);unit=Math.max(iw,ih)/1000;
-  imgBox={x:Math.round((W-iw)/2),y:Math.round((H-ih)/2),w:iw,h:ih};
-  view={L:{...vL,x:Math.round((W-vL.w)/2),y:Math.round((H-vL.h)/2)},P:{...vP,x:Math.round((W-vP.w)/2),y:Math.round((H-vP.h)/2)}};
+  if(g){W=g.W;H=g.H;imgBox={...g.imgBox};view={L:{...g.view.L},P:{...g.view.P}}}
+  else{W=Math.max(vL.w,vP.w,iw);H=Math.max(vL.h,vP.h,ih);imgBox={x:Math.round((W-iw)/2),y:Math.round((H-ih)/2),w:iw,h:ih};
+    view={L:{...vL,x:Math.round((W-vL.w)/2),y:Math.round((H-vL.h)/2)},P:{...vP,x:Math.round((W-vP.w)/2),y:Math.round((H-vP.h)/2)}}}
+  unit=Math.max(iw,ih)/1000;
   for(const c of[paint,live,line,backup]){c.width=W;c.height=H}
   stage.style.width=W+'px';stage.style.height=H+'px';
-  xc.fillStyle='#fff';xc.fillRect(0,0,W,H);xc.drawImage(im,imgBox.x,imgBox.y,iw,ih);
+  xc.fillStyle='#fff';xc.fillRect(0,0,W,H);if(g)xc.drawImage(im,0,0,W,H);else xc.drawImage(im,imgBox.x,imgBox.y,iw,ih);
   const d=xc.getImageData(0,0,W,H),p=d.data;barrier=new Uint8Array(W*H);
+  // a picture that was already coloured (saved without layers): coloured pixels go back to the paint layer, black and grey stay as lines
+  const sep=!opt.paint&&!g,pd=sep?pc.createImageData(W,H):null,q=pd&&pd.data;let coloured=0;
   for(let i=0,j=0;i<p.length;i+=4,j++){ // clean paper, keep lines: grayscale + levels
+    if(sep){const r=p[i],gg=p[i+1],b=p[i+2],mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);
+      if(mx-mn>48&&mx>60){q[i]=r;q[i+1]=gg;q[i+2]=b;q[i+3]=255;p[i]=p[i+1]=p[i+2]=255;p[i+3]=255;barrier[j]=0;coloured++;continue}}
     const lum=.299*p[i]+.587*p[i+1]+.114*p[i+2];let v=(lum-45)*255/(205-45);v=v<0?0:v>255?255:v;
     p[i]=p[i+1]=p[i+2]=v;p[i+3]=255;barrier[j]=v<150?1:0}
   xc.putImageData(d,0,0);
+  if(coloured>W*H*.002)pc.putImageData(pd,0,0);
+  if(opt.paint){if(g)pc.drawImage(opt.paint,0,0,W,H);else pc.drawImage(opt.paint,imgBox.x,imgBox.y,iw,ih)}
+  if((opt.paint||coloured>W*H*.002)&&!opt.quiet)flash('칠한 그림을 불러왔어요. 이어서 칠해 보세요');
   for(const k in texCache)delete texCache[k];
   stroke=null;pendingFill=null;undos.length=0;redos.length=0;syncUndo();fit();
+  if(!opt.noSave)autosave();
 }
-$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadSrc(URL.createObjectURL(f));e.target.value=''});
+/* our saved PNGs carry the lines and the colours as two hidden layers (chunk "chLy"), so a saved picture opens ready to keep colouring */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC[(c^u8[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function readLayers(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);if(u.length<20||u[0]!==0x89||u[1]!==0x50||u[2]!==0x4E||u[3]!==0x47)return null;
+  let o=8;while(o+12<=u.length){const len=dv.getUint32(o),type=String.fromCharCode(u[o+4],u[o+5],u[o+6],u[o+7]);
+    if(type==='chLy'){const d=u.subarray(o+8,o+8+len),ln=new DataView(d.buffer,d.byteOffset).getUint32(0);
+      return{line:new Blob([d.subarray(4,4+ln)],{type:'image/png'}),paint:new Blob([d.subarray(4+ln)],{type:'image/png'})}}
+    if(type==='IEND')break;o+=12+len}
+  return null}
+async function withLayers(flat,lineBlob,paintBlob){
+  const[a,l,pb]=await Promise.all([flat.arrayBuffer(),lineBlob.arrayBuffer(),paintBlob.arrayBuffer()]);
+  const data=new Uint8Array(4+l.byteLength+pb.byteLength);new DataView(data.buffer).setUint32(0,l.byteLength);data.set(new Uint8Array(l),4);data.set(new Uint8Array(pb),4+l.byteLength);
+  const chunk=new Uint8Array(12+data.length),cv=new DataView(chunk.buffer);cv.setUint32(0,data.length);chunk.set([99,104,76,121],4);chunk.set(data,8);
+  cv.setUint32(8+data.length,crc32(chunk.subarray(4,8+data.length)));
+  const src=new Uint8Array(a),end=src.length-12;return new Blob([src.subarray(0,end),chunk,src.subarray(end)],{type:'image/png'})}
+const loadImg=b=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=URL.createObjectURL(b)});
+async function loadFile(f){
+  try{const L=readLayers(await f.arrayBuffer());if(L){const[li,pi]=await Promise.all([loadImg(L.line),loadImg(L.paint)]);setup(li,{paint:pi});return}}catch(err){}
+  loadSrc(URL.createObjectURL(f))}
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value=''});
 work.addEventListener('dragover',e=>{e.preventDefault();work.classList.add('dragging')});
 work.addEventListener('dragleave',()=>work.classList.remove('dragging'));
-work.addEventListener('drop',e=>{e.preventDefault();work.classList.remove('dragging');const f=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/'));if(f)loadSrc(URL.createObjectURL(f))});
+work.addEventListener('drop',e=>{e.preventDefault();work.classList.remove('dragging');const f=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/'));if(f)loadFile(f)});
 
 /* ---------- view: fit, pinch zoom, pan ---------- */
 
@@ -293,15 +323,23 @@ work.addEventListener('wheel',e=>{e.preventDefault();const r=work.getBoundingCli
 /* ---------- undo / redo (stores only the changed rectangle) ---------- */
 const undos=[],redos=[];
 function syncUndo(){$('#undo').disabled=!undos.length;$('#redo').disabled=!redos.length}
+let saveT=null;
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('coloring',1);r.onupgradeneeded=()=>r.result.createObjectStore('work');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function autosave(){clearTimeout(saveT);saveT=setTimeout(async()=>{try{if(!W)return;
+  const blob=k=>new Promise(r=>k.toBlob(r,'image/png'));const[lb,pb]=await Promise.all([blob(line),blob(paint)]);
+  const db=await idb(),tx=db.transaction('work','readwrite');tx.objectStore('work').put({line:lb,paint:pb,geom:{W,H,imgBox,view},t:Date.now()},'current')}catch(err){}},1500)}
+async function restore(){try{const db=await idb();const rec=await new Promise((ok,no)=>{const r=db.transaction('work').objectStore('work').get('current');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+  if(!rec)return false;const[li,pi]=await Promise.all([loadImg(rec.line),loadImg(rec.paint)]);setup(li,{paint:pi,geom:rec.geom,noSave:true,quiet:true});flash('지난번 그림을 이어서 칠할 수 있어요');return true}catch(err){return false}}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&saveT){clearTimeout(saveT);saveT=null;autosave()}});
 function record(b){
   const x=Math.max(0,Math.floor(b.x0)),y=Math.max(0,Math.floor(b.y0)),w=Math.min(W,Math.ceil(b.x1))-x,h=Math.min(H,Math.ceil(b.y1))-y;
   if(w<=0||h<=0)return;
   undos.push({x,y,before:bc.getImageData(x,y,w,h),after:pc.getImageData(x,y,w,h)});
   let px=0;for(let i=undos.length-1;i>=0;i--){px+=2*undos[i].before.width*undos[i].before.height;if(px>24e6||undos.length-i>40){undos.splice(0,i);break}}
-  redos.length=0;syncUndo();
+  redos.length=0;syncUndo();autosave();
 }
-function undo(){const u=undos.pop();if(!u)return;pc.putImageData(u.before,u.x,u.y);redos.push(u);syncUndo()}
-function redo(){const u=redos.pop();if(!u)return;pc.putImageData(u.after,u.x,u.y);undos.push(u);syncUndo()}
+function undo(){const u=undos.pop();if(!u)return;pc.putImageData(u.before,u.x,u.y);redos.push(u);syncUndo();autosave()}
+function redo(){const u=redos.pop();if(!u)return;pc.putImageData(u.after,u.x,u.y);undos.push(u);syncUndo();autosave()}
 $('#undo').addEventListener('click',undo);$('#redo').addEventListener('click',redo);
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(k==='y'){e.preventDefault();redo()}});
 
@@ -460,7 +498,10 @@ let outURL=null;
 $('#save').addEventListener('click',()=>{
   const v=curView(),c=document.createElement('canvas');c.width=v.w;c.height=v.h;const x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,v.w,v.h);x.drawImage(paint,-v.x,-v.y);x.globalCompositeOperation='multiply';x.drawImage(line,-v.x,-v.y);
-  c.toBlob(b=>{outBlob=b;if(outURL)URL.revokeObjectURL(outURL);outURL=URL.createObjectURL(b);$('#out').src=outURL;$('#mSave').classList.add('on')},'image/png');
+  const crop=src=>{const k=document.createElement('canvas');k.width=v.w;k.height=v.h;k.getContext('2d').drawImage(src,-v.x,-v.y);return k};
+  const blob=k=>new Promise(r=>k.toBlob(r,'image/png'));
+  Promise.all([blob(c),blob(crop(line)),blob(crop(paint))]).then(async([flat,lb,pb])=>{let b=flat;try{b=await withLayers(flat,lb,pb)}catch(err){}
+    outBlob=b;if(outURL)URL.revokeObjectURL(outURL);outURL=URL.createObjectURL(b);$('#out').src=outURL;$('#mSave').classList.add('on')});
 });
 let outBlob=null,dlCap=null;
 try{window.claude&&claude.use&&claude.use('downloads').then(d=>{dlCap=d}).catch(()=>{})}catch(err){}
@@ -484,7 +525,7 @@ const S=`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewB
 ${[120,190,700,1080].map((x,i)=>`<path d="M${x} 800v-${70+i%2*20}"/><g transform="translate(${x} ${730-i%2*20})"><circle r="16"/>${[0,72,144,216,288].map(a=>`<ellipse transform="rotate(${a})" cx="0" cy="-34" rx="15" ry="20"/>`).join('')}</g><path d="M${x} 790q-30-25-45-5q20 20 45 5"/>`).join('')}
 <g transform="translate(700 210)"><path d="M0 0c-20-50-80-40-70 0 5 25 45 25 70 0zM0 0c20-50 80-40 70 0-5 25-45 25-70 0zM0 0c-15 30-55 50-50 20 0-15 30-25 50-20zM0 0c15 30 55 50 50 20 0-15-30-25-50-20z"/><path d="M0-25v55M0-25l-12-22M0-25l12-22"/></g>
 </g></svg>`;
-loadSrc('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S));
+restore().then(ok=>{if(!ok)loadSrc('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S))});
 
 /* ---------- install as an app (Chrome on Android / ChromeOS / Windows) ---------- */
 let installEvt=null;const ib=$('#install');
